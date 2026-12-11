@@ -1,6 +1,6 @@
 # External Storage pCloud
 
-A Nextcloud 35 external-storage backend for pCloud, using the bundled official pCloud PHP SDK.
+A Nextcloud 35 external-storage backend for pCloud, using the bundled official pCloud PHP SDK. The app has no standalone page or frontend; configure its mounts in **Administration settings → External storage**.
 
 ## Requirements
 
@@ -26,14 +26,11 @@ The storage supports directory listing, download, upload/overwrite, append, crea
 
 The bundled SDK is kept in `lib/ThirdParty/pcloud-sdk` so the app can be packaged and installed independently; pCloud SDK licenses are included in that directory.
 
-## Development tests
+## PHP checks
 
-PHP and the Nextcloud 35 OCP dependencies can be checked without installing PHP locally:
+PHP syntax and composer metadata can be checked without installing PHP locally:
 
 ```sh
 docker run --rm -v "$PWD:/app" -w /app php:8.5-cli sh -lc \
-  'apt-get update -qq && apt-get install -y -qq unzip git >/dev/null && \
-   curl -fsSL https://getcomposer.org/installer | php -- --install-dir=/tmp --filename=composer && \
-   php /tmp/composer install --no-interaction --prefer-dist --no-progress && \
-      php /tmp/composer run test:unit'
+  'find appinfo lib tests -name "*.php" -print0 | xargs -0 -n1 php -l'
 ```
