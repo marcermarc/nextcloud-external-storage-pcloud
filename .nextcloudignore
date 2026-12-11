@@ -5,9 +5,15 @@
 .vscode
 /.gitignore
 /.nextcloudignore
+/.eslintrc.cjs
+/.php-cs-fixer.dist.php
+/psalm.xml
+/rector.php
+/Makefile
 /build
 /CODE_OF_CONDUCT.md
 /composer.*
 /tests
+/vendor-bin
 /vendor/bin
 /*.md
