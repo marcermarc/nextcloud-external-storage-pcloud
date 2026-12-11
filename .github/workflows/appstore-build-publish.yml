@@ -136,34 +136,6 @@ jobs:
           path: nextcloud
 
 
-      - name: Sign app
-        env:
-          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-        run: |
-          APP_DIR="$GITHUB_WORKSPACE/${APP_NAME}"
-          ARTIFACTS_DIR="$APP_DIR/build/artifacts"
-          KEY_FILE="$GITHUB_WORKSPACE/${APP_NAME}.key"
-          CERT_FILE="$GITHUB_WORKSPACE/${APP_NAME}.crt"
-          trap 'rm -f "$KEY_FILE" "$CERT_FILE"' EXIT
-
-          # Extract the package for signing.
-          tar -xzf "$ARTIFACTS_DIR/${APP_NAME}.tar.gz" -C "$ARTIFACTS_DIR"
-
-          if [ -z "$APP_PRIVATE_KEY" ]; then
-            echo "::error::APP_PRIVATE_KEY is not configured in the release environment."
-            exit 1
-          fi
-          printf '%s\n' "$APP_PRIVATE_KEY" > "$KEY_FILE"
-
-          CERT_URL="https://github.com/nextcloud/app-certificate-requests/raw/master/${APP_NAME}/${APP_NAME}.crt"
-          if ! curl --fail --silent --show-error --location "$CERT_URL" --output "$CERT_FILE"; then
-            echo "::error::Signing certificate not found at ${CERT_URL}. Submit and get the app certificate request merged in nextcloud/app-certificate-requests first."
-            exit 1
-          fi
-
-          # Rebuild the archive with the generated appinfo/signature.json.
-          tar -czf "$ARTIFACTS_DIR/${APP_NAME}.tar.gz" -C "$ARTIFACTS_DIR" "$APP_NAME"
-
       - name: Attach tarball to github release
         uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # 2.11.5
         id: attach_to_release
@@ -174,7 +146,11 @@ jobs:
           tag: ${{ github.ref }}
           overwrite: true
 
-      - name: Upload app to Nextcloud appstore
+      # Signing and App Store submission stay disabled until a certificate and
+      # APP_PRIVATE_KEY are configured. The unsigned archive is still attached to
+      # the GitHub release above.
+      - name: Upload signed app to Nextcloud appstore
+        if: ${{ vars.APPSTORE_SIGNING_ENABLED == 'true' }}
         uses: nextcloud-libraries/nextcloud-appstore-push-action@a011fe619bcf6e77ddebc96f9908e1af4071b9c1 # v1.0.3
         with:
           app_name: ${{ env.APP_NAME }}
