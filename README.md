@@ -11,7 +11,7 @@ A Nextcloud 35 external-storage backend for pCloud, using the bundled official p
 
 ## Install and configure
 
-1. Install this app in `custom_apps/externalstoragepcloud`. Install PHP dependencies from inside the app directory (`composer install --no-dev -a`) and enable it:
+1. Install this app in `custom_apps/externalstoragepcloud`, then enable it. The pCloud SDK is bundled; no Composer install is required:
    ```sh
    php occ app:enable files_external
    php occ app:enable externalstoragepcloud
@@ -24,7 +24,7 @@ Get an OAuth access token via a pCloud application configured at <https://docs.p
 
 The storage supports directory listing, download, upload/overwrite, append, create, rename (within the same directory), delete, and recursive folder deletion. pCloud quota is not exposed by the SDK's storage operations, so available space is reported as unknown.
 
-The bundled SDK is kept in `lib/ThirdParty/pcloud-sdk` so the app can be packaged and installed independently; pCloud SDK licenses are included in that directory.
+The official pCloud SDK is bundled in `lib/ThirdParty/pcloud-sdk`, so the app can be installed and used without a separate Composer install.
 
 ## PHP checks
 

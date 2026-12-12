@@ -5,7 +5,7 @@
 	<name>External Storage Pcloud</name>
 	<summary>External Storage provider for PCloud</summary>
 	<description>External Storage provider for PCloud</description>
-	<version>0.1.1</version>
+	<version>0.1.2</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="marcermarc@gmail.com" homepage="https://marcermarc.de">marcermarc</author>
 	<namespace>ExternalStoragePcloud</namespace>

@@ -25,9 +25,6 @@
 		"lint": "find appinfo lib -name \\\\*.php -not -path './vendor/*' -not -path './build/*' -print0 | xargs -0 -n1 php -l"
 	},
 	"config": {
-		"allow-plugins": {
-			"bamarni/composer-bin-plugin": true
-		},
 		"optimize-autoloader": true,
 		"sort-packages": true
 	}

@@ -7,12 +7,10 @@ namespace OCA\ExternalStoragePcloud\AppInfo;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
+use OCA\ExternalStoragePcloud\Listener\LoadAdditionalBackendsListener;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
-use OCA\Files_External\Lib\Config\IBackendProvider;
-use OCA\Files_External\Service\BackendService;
-use OCA\ExternalStoragePcloud\Lib\Backend\Pcloud;
 
-class Application extends App implements IBootstrap, IBackendProvider {
+class Application extends App implements IBootstrap {
 	public const APP_ID = 'externalstoragepcloud';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
@@ -21,18 +19,13 @@ class Application extends App implements IBootstrap, IBackendProvider {
 	}
 
 	public function register(IRegistrationContext $context): void {
+		$context->registerEventListener(
+			'OCA\\Files_External::loadAdditionalBackends',
+			LoadAdditionalBackendsListener::class,
+		);
 	}
 
 	public function boot(IBootContext $context): void {
-		if (!$context->getServerContainer()->getAppManager()->isEnabledForUser('files_external')) {
-			return;
-		}
-		$context->injectFn(function (BackendService $backendService): void {
-			$backendService->registerBackendProvider($this);
-		});
-	}
-
-	public function getBackends(): array {
-		return [$this->getContainer()->get(Pcloud::class)];
+		// Backend registration is deferred to files_external's backend-load event.
 	}
 }
