@@ -34,6 +34,9 @@ class SettingsController extends Controller {
 		if ($clientId === '') {
 			return $this->renderSettings('pCloud Client ID is required.', false);
 		}
+		if (!$this->isValidClientId($clientId)) {
+			return $this->renderSettings('pCloud Client ID contains invalid characters or is too long.', false);
+		}
 
 		$this->appConfig->setValueString($this->appName, 'client_id', $clientId);
 		if ($clientSecret !== '') {
@@ -41,6 +44,14 @@ class SettingsController extends Controller {
 		}
 
 		return $this->renderSettings('pCloud application credentials saved.', true);
+	}
+
+	/**
+	 * pCloud client IDs are opaque alphanumeric strings. Reject control characters,
+	 * whitespace and overlong values to avoid storing malformed credentials.
+	 */
+	private function isValidClientId(string $clientId): bool {
+		return preg_match('/^[A-Za-z0-9._\-]{1,128}$/', $clientId) === 1;
 	}
 
 	private function isAdmin(): bool {
