@@ -3,7 +3,6 @@
 /** @var array $_ */
 /** @var \OCP\IL10N $l */
 
-script('externalstoragepcloud', 'admin');
 style('externalstoragepcloud', 'admin');
 
 $urlGenerator = \OCP\Server::get(\OCP\IURLGenerator::class);
@@ -19,7 +18,7 @@ $locationId = (int)$_['locationId'];
 	<p><?php p($l->t('Set your pCloud OAuth application credentials once, then authorize the pCloud account for Nextcloud.')); ?></p>
 
 	<form id="pcloud-credentials-form" action="<?php p($saveUrl); ?>" method="post">
-		<input type="hidden" name="requesttoken" value="">
+		<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken']); ?>">
 		<label for="pcloud-client-id"><?php p($l->t('pCloud Client ID')); ?></label>
 		<input id="pcloud-client-id" name="client_id" type="text" value="<?php p($clientId); ?>" autocomplete="off" required>
 
