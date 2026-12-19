@@ -5,7 +5,7 @@
 	<name>External Storage pCloud</name>
 	<summary>Mount pCloud accounts and folders in Nextcloud</summary>
 	<description>Connect multiple pCloud accounts using OAuth or a manual token. Browse, upload and move files in US and EU storage regions.</description>
-	<version>0.1.5</version>
+	<version>0.6.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="marcermarc@gmail.com" homepage="https://marcermarc.de">marcermarc</author>
 	<namespace>ExternalStoragePcloud</namespace>
