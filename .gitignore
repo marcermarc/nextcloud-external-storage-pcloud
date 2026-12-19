@@ -8,5 +8,17 @@
 /tests/.phpunit.cache
 
 /node_modules/
-/js/
+/oauth-service/node_modules/
+.wrangler/
+/oauth-service/dist/
+.dev.vars*
+.env
+.env.*
+!.env.example
+.npmrc
+auth.json
+*.pem
+*.key
+/js/*
+!/js/pairing.js
 /build/

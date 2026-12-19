@@ -11,8 +11,7 @@
 	],
 	"autoload": {
 		"psr-4": {
-			"OCA\\ExternalStoragePcloud\\": "lib/",
-			"pCloud\\Sdk\\": "lib/ThirdParty/pcloud-sdk/lib/"
+			"OCA\\ExternalStoragePcloud\\": "lib/"
 		}
 	},
 	"require": {
@@ -22,7 +21,8 @@
 		"nextcloud/ocp": "dev-stable35"
 	},
 	"scripts": {
-		"lint": "find appinfo lib -name \\\\*.php -not -path './vendor/*' -not -path './build/*' -print0 | xargs -0 -n1 php -l"
+		"psalm": "vendor-bin/psalm/vendor/bin/psalm",
+		"lint": "find appinfo lib templates tests -name '*.php' -print0 | xargs -0 -n1 php -l"
 	},
 	"config": {
 		"optimize-autoloader": true,

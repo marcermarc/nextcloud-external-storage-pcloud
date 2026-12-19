@@ -1,0 +1,63 @@
+<?php
+
+// Only server-internal APIs missing from nextcloud/ocp. Verify against Nextcloud 35
+// with tests/docker.sh when updating these declarations. Never autoload this file.
+namespace OC\Files\Storage;
+
+abstract class Common {
+	protected array $cachedFiles = [];
+	public function __construct(array $parameters) {}
+	public function is_dir(string $path): bool {}
+	public function filesize(string $path): int|float|false {}
+	public function copy(string $source, string $target): bool {}
+	abstract public function touch(string $path, ?int $mtime = null): bool;
+	abstract public function free_space(string $path): int|float|false;
+}
+
+namespace OCA\Files_External\Lib;
+
+class StorageConfig {
+	public const MOUNT_TYPE_ADMIN = 1;
+	public function getBackendOptions(): array {}
+	public function getType(): ?int {}
+	public function setBackendOption(string $key, mixed $value): void {}
+}
+
+class DefinitionParameter {
+	public const VALUE_PASSWORD = 2;
+	public const FLAG_OPTIONAL = 1;
+	public function __construct(string $name, string $text) {}
+	public function setType(int $type): static {}
+	public function setFlag(int $flag): static {}
+}
+
+namespace OCA\Files_External\Lib\Backend;
+
+use OCA\Files_External\Lib\DefinitionParameter;
+use OCA\Files_External\Lib\StorageConfig;
+
+class Backend {
+	public function setIdentifier(string $identifier): static {}
+	/** @param class-string<\OC\Files\Storage\Common> $class */
+	public function setStorageClass(string $class): static {}
+	public function setText(string $text): static {}
+	public function setAllowedVisibility(int $visibility): static {}
+	public function addParameter(DefinitionParameter $param): static {}
+	/** @param list<DefinitionParameter> $params */
+	public function addParameters(array $params): static {}
+	public function validateStorage(StorageConfig $storage): bool {}
+}
+
+namespace OCA\Files_External\Service;
+
+class BackendService {
+	public const VISIBILITY_ADMIN = 2;
+	public function registerBackend(\OCA\Files_External\Lib\Backend\Backend $backend): void {}
+}
+
+namespace Icewind\Streams;
+
+class IteratorDirectory {
+	/** @return resource */
+	public static function wrap(iterable $source) {}
+}

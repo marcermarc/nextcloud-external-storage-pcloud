@@ -1,39 +1,29 @@
-/* Minimal styling for the pCloud admin settings page */
-
-#pcloud-settings label {
-	display: block;
-	margin-top: 1em;
-	font-weight: bold;
+#pcloud-settings #pcloud-credentials-form,
+#pcloud-settings #pcloud-worker-form {
+	display: grid;
+	grid-template-columns: minmax(0, 28rem);
+	gap: 4px;
+	margin-block: 16px;
 }
-
-#pcloud-settings input[type="text"],
-#pcloud-settings input[type="password"] {
-	width: 100%;
-	max-width: 400px;
+#pcloud-settings .pcloud-account {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-block: 12px;
 }
-
-#pcloud-settings .msg {
-	margin: 1em 0;
-	padding: 10px;
-	border-radius: var(--border-radius-large, 3px);
+#pcloud-settings code { overflow-wrap: anywhere; }
+#pcloud-settings .error { color: var(--color-error-text); }
+#pcloud-settings .success { color: var(--color-success-text); }
+#pcloud-pairing {
+	display: grid;
+	justify-items: start;
+	gap: 12px;
+	max-width: 32rem;
+	margin-block: 16px;
+	padding: 16px;
+	background: var(--color-background-hover);
+	border-radius: var(--border-radius-large);
 }
-
-#pcloud-settings .msg.success {
-	background-color: var(--color-success-bg, #dff0d8);
-	color: var(--color-success-text, #3c763d);
-}
-
-#pcloud-settings .msg.error {
-	background-color: var(--color-error-bg, #f2dede);
-	color: var(--color-error-text, #a94442);
-}
-
-#pcloud-settings .hint {
-	color: var(--color-text-lighter, #777);
-	font-size: 0.9em;
-}
-
-#pcloud-settings .pcloud-connection-status .success {
-	color: var(--color-success-text, #4caf50);
-	font-weight: bold;
-}
+#pcloud-pairing code { font-size: 1.5rem; letter-spacing: .12em; user-select: all; }
+#pcloud-pairing a { color: var(--color-primary-element-text-dark); text-decoration: underline; }

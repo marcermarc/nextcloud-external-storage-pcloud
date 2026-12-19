@@ -1,50 +1,64 @@
 # External Storage pCloud
 
-A Nextcloud 35 external-storage backend for pCloud, using the bundled official pCloud PHP SDK. The app has no standalone page or frontend; configure its mounts in **Administration settings → External storage**. Since 0.1.3 the app also provides an interactive pCloud OAuth sign-in flow (see below).
+Version 0.6.0 integrates pCloud with Nextcloud 35 and the built-in files_external app. PHP 8.3–8.5 is supported. Runtime classes load through Nextcloud. No Composer installation is required on the server.
 
-## Requirements
+## Install
 
-- Nextcloud 35
-- PHP 8.3–8.5 (the Nextcloud 35-supported PHP range; PHP 8.5 is supported)
-- The `files_external` app enabled
-- A pCloud OAuth access token and the region where the account is hosted
-
-## Install and configure
-
-1. Install this app in `custom_apps/externalstoragepcloud`, then enable it. The pCloud SDK is bundled; no Composer install is required:
-   ```sh
-   php occ app:enable files_external
-   php occ app:enable externalstoragepcloud
-   ```
-2. As an administrator, open **Administration settings → External storage**.
-3. Add a **pCloud** mount and provide the pCloud access token. Select region `1` for US or `2` for EU. Optionally set a folder ID to mount a subfolder; `0` mounts the account root.
-4. Save and check the mount status.
-
-## Connecting a pCloud account (OAuth)
-
-The app includes a complete OAuth 2.0 authorization-code flow for connecting a pCloud account:
-
-1. Create a pCloud application at <https://my.pcloud.com/appliances/register> and note its **Client ID** and **Client Secret**.
-2. In the pCloud developer app, register this exact redirect URI (shown on the Nextcloud settings page below the credentials form): `<your-nextcloud>/apps/externalstoragepcloud/oauth/callback`.
-3. In Nextcloud, open **Administration settings → External storage** and enter the pCloud Client ID and Client Secret, then save. The secret is stored as a sensitive value in the app configuration.
-4. Click **Connect pCloud account** on the same page. This starts the interactive flow: a random `state` parameter is generated and stored server-side, then you are redirected to pCloud to authorize the app.
-5. After authorization, pCloud redirects back to the callback URL, where the state parameter is validated (constant-time comparison) before the authorization code is exchanged for an access token via the pCloud API. The token and region are stored in the app configuration and shown as **Connected** on the settings page.
-
-The OAuth callback validates the `state` parameter and the returned authorization code and region before completing the connection. There is no automatic refresh-token handling: a revoked or expired access token must be replaced by repeating the connection flow.
-
-### Using a manually obtained token
-
-Alternatively, you can paste an access token you obtained yourself into a pCloud mount (Administration settings → External storage) and select region `1` (US) or `2` (EU).
-
-The storage supports directory listing, download, upload/overwrite, append, create, rename (within the same directory), delete, and recursive folder deletion. pCloud quota is not exposed by the SDK's storage operations, so available space is reported as unknown.
-
-The official pCloud SDK is bundled in `lib/ThirdParty/pcloud-sdk`, so the app can be installed and used without a separate Composer install.
-
-## PHP checks
-
-PHP syntax and composer metadata can be checked without installing PHP locally:
+Extract the release archive into custom_apps so the app is in custom_apps/externalstoragepcloud. From a Git checkout run `make appstore` first and use `build/artifacts/externalstoragepcloud.tar.gz`. Run the following commands as the Nextcloud web user.
 
 ```sh
-docker run --rm -v "$PWD:/app" -w /app php:8.5-cli sh -lc \
-  'find appinfo lib tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+php occ app:enable files_external
+php occ app:enable externalstoragepcloud
 ```
+
+Open **Administration settings → External storage**. Choose either a saved pCloud account or **pCloud (manual token)**. Test the mount before using it. An empty folder ID or 0 selects the whole account. A positive integer selects a specific folder. Values such as negative IDs, text or leading zeros are rejected.
+
+## Shared OAuth through Cloudflare Workers Free
+
+Follow the [German GitHub deployment guide](oauth-service/README.md#2-worker-direkt-mit-github-verbinden) for a new or existing Worker. Connect Cloudflare Workers Builds directly to the GitHub repository. Use production branch `main`, root directory `/oauth-service/`, build command `npm test` and deploy command `npm run deploy`. Set the [two runtime secrets in Cloudflare](oauth-service/README.md#3-laufzeit-secrets-in-cloudflare-hinterlegen). GitHub Actions only tests the Worker. Install the Nextcloud app separately.
+
+Upgrade both components to 0.6.0 together. In-progress 0.5.0 logins must be restarted. Existing mounts retain their credentials.
+
+1. Deploy the optional Worker with `PCLOUD_CLIENT_ID` and `PCLOUD_CLIENT_SECRET`. Register only `https://your-worker.example/callback` for this flow in pCloud. No list of Nextcloud callbacks is needed.
+2. On each instance, save `https://your-worker.example` under **pCloud connections → OAuth Worker URL**. Choose **Connect pCloud account**.
+3. Open the pairing link in the same browser. Check the displayed Nextcloud origin, enter your own eight-character code, confirm the request and authorize in pCloud. Never use a code someone else sent you. Return to the Nextcloud tab within five minutes to finish automatically.
+4. Select the verified account in the external storage list. Reconnecting uses the configured Worker. Clear and save the URL to return to direct OAuth.
+
+The Worker accepts requests from any instance. The pairing link sends the browser origin (scheme, host and port) to the Worker. It does not need inbound access to Nextcloud. Use HTTPS and a trusted Worker. The Worker is trusted with authorization codes and new bearer tokens during exchange. Existing tokens, account checks and file transfers remain between Nextcloud and pCloud. A Worker outage prevents new logins through the Worker. Manual tokens and existing mounts continue to work.
+
+## Direct OAuth
+
+1. Register an application at [pCloud](https://my.pcloud.com/appliances/register). Copy the exact callback URL displayed under **pCloud connections** into the pCloud application settings.
+2. Enter the Client ID and secret, then save them. Leaving the secret blank retains it for the same Client ID.
+3. Choose **Connect pCloud account** and authorize the application. Start and finish in the same administrator session within ten minutes.
+4. Choose the resulting **pCloud · account (region)** entry from the external storage list. Set the mount name, folder ID and applicable users or groups. No token needs to be copied.
+
+Repeat for additional accounts. Only system mounts can use these connections. Anyone assigned to a system mount acts with that pCloud account's permissions inside the selected folder. Use Nextcloud's read-only mount option when appropriate.
+
+**Test connection** verifies account access. The mount check also queries the configured folder. **Reconnect** renews the token for the same pCloud user and region without changing its storage ID. **Disconnect** deletes local credentials and disables dependent mounts. Authorize the same account again to restore them. Revoke authorization separately in pCloud if needed. No automatic token refresh is performed.
+
+## Upgrading from 0.1.x
+
+Existing manual mounts keep their token-based storage IDs. Select **Verify and import previous connection** to import the old application-wide OAuth token after a successful profile check. This leaves manual mounts untouched. Creating a saved-account mount alongside a manual mount creates a separate Nextcloud storage identity. Review existing shares and caches before switching.
+
+Manual mounts need an access token and region (1 for US, 2 for EU, default US). They do not inherit an administrator's connection. Replacing a manual token changes the storage ID.
+
+## Storage behavior
+
+- Listings use a per-mount index cleared after changes. Remote changes are visible on the next fresh listing. Set the Nextcloud external change check policy to match the desired scan behavior.
+- Files and folders can move between directories in the same mount. A file can replace another file. Existing folders are never replaced. Incoming share permissions are applied separately for reading, creating, modifying and deleting.
+- Transfers use the Nextcloud HTTP client. Downloads and staged writes need free server temporary space for the file. The upload uses [pCloud uploadfile](https://docs.pcloud.com/methods/file/uploadfile.html) with nopartial and checks returned metadata. Uploads are not resumable. A timeout after a remote commit can leave the result uncertain. Check the remote copy before retrying.
+- The free-space value uses the account quota, not an individual folder quota. Updating modification times via touch is unsupported. Exclusive creation checks the current listing and cannot prevent a simultaneous write from another pCloud client.
+
+## Tests
+
+Use a disposable Nextcloud installation. Tests write temporary account configuration. No real credentials or online pCloud access are needed.
+
+```sh
+# Requires Docker, make, rsync, tar and a verified PHPUnit 13 PHAR
+bash tests/docker.sh /path/to/phpunit-13.phar
+```
+
+This builds the archive, installs it in an isolated Nextcloud 35 container with SQLite, runs PHPUnit and tests pairing with local HTTPS fixtures before stopping the container. The test-only certificate and local address policy stay in this disposable container. For Worker tests use `npm ci`, `npm test` and `npm run check` inside `oauth-service` with Node 24 and system CA certificates. The Worker tests use Miniflare and simulated pCloud responses.
+
+PHP syntax checks are available through `composer run lint`. Static analysis uses `composer install`, `composer install --working-dir=vendor-bin/psalm` and `composer run psalm`.

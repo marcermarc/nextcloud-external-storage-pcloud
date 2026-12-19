@@ -1,0 +1,36 @@
+name: Test packaged pCloud storage
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    container: node:24-bookworm
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: oauth-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: node --check ../js/pairing.js
+      - run: npm test
+      - run: npm run check
+  nextcloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch verified PHPUnit
+        run: |
+          curl -fsSL https://phar.phpunit.de/phpunit-13.5.4.phar -o "$RUNNER_TEMP/phpunit.phar"
+          echo "e978f66df57964888cc98c6a7734b4a4cdde7b87110f4a387603ed186c144f0b  $RUNNER_TEMP/phpunit.phar" | sha256sum -c -
+      - name: Install archive and test against Nextcloud 35
+        run: bash tests/docker.sh "$RUNNER_TEMP/phpunit.phar"

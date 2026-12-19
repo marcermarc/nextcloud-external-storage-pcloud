@@ -4,115 +4,215 @@ declare(strict_types=1);
 
 namespace OCA\ExternalStoragePcloud\Controller;
 
+use OCA\ExternalStoragePcloud\Service\Connections;
+use OCA\ExternalStoragePcloud\Service\PcloudClient;
+use OCA\ExternalStoragePcloud\Service\WorkerClient;
 use OCP\AppFramework\Controller;
-use OCP\AppFramework\Http\Attribute\AdminRequired;
-use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
-use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\Attribute\UseSession;
 use OCP\AppFramework\Http\RedirectResponse;
-use OCP\App\IAppManager;
+use OCP\AppFramework\Http\JSONResponse;
+use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
-use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
-use OCP\IUserSession;
-use pCloud\Sdk\App as PcloudApp;
-use pCloud\Sdk\Exception as PcloudException;
-use Psr\Log\LoggerInterface;
 
-class OauthController extends Controller {
-	private const STATE_SESSION_KEY = 'pcloud_oauth_state';
+/**
+ * @psalm-api Nextcloud routes in appinfo/routes.php
+ * @psalm-type SessionPairing = array{worker:string, flow:string, code:string, verifier:string, expires:int, account:string}
+ * @psalm-type DirectState = array{state:string, expires:int, client?:string, account:string}
+ */
+final class OauthController extends Controller {
+	private const STATE = 'pcloud_oauth_state';
+	public const PAIRING = 'pcloud_pairing';
+	private PcloudClient $api;
+	private WorkerClient $worker;
 
 	public function __construct(
 		string $appName,
 		IRequest $request,
-		private IAppConfig $appConfig,
+		private IAppConfig $config,
 		private ISession $session,
-		private IURLGenerator $urlGenerator,
-		private IUserSession $userSession,
-		private IGroupManager $groupManager,
-		private LoggerInterface $logger,
+		private IURLGenerator $urls,
+		private Connections $connections,
+		IClientService $clients,
 	) {
 		parent::__construct($appName, $request);
+		$this->api = new PcloudClient($clients->newClient());
+		$this->worker = new WorkerClient($clients->newClient());
 	}
 
-	#[AdminRequired]
-	#[NoCSRFRequired]
-	public function start(): RedirectResponse {
-		if (!$this->isAdmin()) {
-			throw new \OCP\Files\ForbiddenException('Only administrators can connect the pCloud account.');
+	// All routes retain Nextcloud's default administrator requirement.
+	#[UseSession]
+	public function start(string $account = ''): RedirectResponse {
+		if ($account !== '' && !isset($this->connections->all()[$account])) {
+			return $this->message('Unknown pCloud account.');
 		}
-
-		$clientId = trim($this->appConfig->getValueString($this->appName, 'client_id'));
-		if ($clientId === '') {
-			return $this->settingsMessage('error', 'Set the pCloud Client ID first.');
-		}
-
-		$state = bin2hex(random_bytes(32));
-		$this->session->set(self::STATE_SESSION_KEY, $state);
-		$client = new PcloudApp();
-		$client->setAppKey($clientId);
-		$client->setRedirectURI($this->callbackUrl());
-		return new RedirectResponse($client->getAuthorizeCodeUrl() . '&state=' . rawurlencode($state));
-	}
-
-	#[PublicPage]
-	#[NoAdminRequired]
-	#[NoCSRFRequired]
-	public function callback(): RedirectResponse {
-		$state = (string)$this->request->getParam('state', '');
-		$expectedState = (string)$this->session->get(self::STATE_SESSION_KEY);
-		$this->session->remove(self::STATE_SESSION_KEY);
-		if ($expectedState === '' || !hash_equals($expectedState, $state)) {
-			return $this->settingsMessage('error', 'OAuth state validation failed. Start the connection process again.');
-		}
-
-		$code = (string)$this->request->getParam('code', '');
-		$locationId = (int)$this->request->getParam('locationid', 0);
-		if ($code === '' || !in_array($locationId, [1, 2], true)) {
-			return $this->settingsMessage('error', 'pCloud did not return a valid authorization code or region.');
-		}
-
-		$clientId = trim($this->appConfig->getValueString($this->appName, 'client_id'));
-		$clientSecret = trim($this->appConfig->getValueString($this->appName, 'client_secret', '', true));
-		if ($clientId === '' || $clientSecret === '') {
-			return $this->settingsMessage('error', 'Configure the pCloud Client ID and Client Secret, then try again.');
-		}
-
-		try {
-			$client = new PcloudApp();
-			$client->setAppKey($clientId);
-			$client->setAppSecret($clientSecret);
-			$client->setRedirectURI($this->callbackUrl());
-			$token = $client->getTokenFromCode($code, $locationId);
-			if (empty($token['access_token'])) {
-				return $this->settingsMessage('error', 'pCloud did not return an access token.');
+		$this->session->remove(self::STATE);
+		$this->session->remove(self::PAIRING);
+		$origin = $this->config->getValueString($this->appName, 'worker_url');
+		$callback = $this->urls->linkToRouteAbsolute($this->appName . '.oauth.callback');
+		if ($origin !== '') {
+			try {
+				$pending = $this->worker->begin($origin, $callback);
+				$this->session->set(self::PAIRING, $pending + ['account' => $account]);
+				return $this->settings();
+			} catch (\Exception) {
+				return $this->message('Could not start pairing. Check the Worker URL and version.');
 			}
+		}
+		$client = $this->config->getValueString($this->appName, 'client_id');
+		if ($client === '' || $this->config->getValueString($this->appName, 'client_secret', '', true) === '') {
+			return $this->message('Save the client credentials first.');
+		}
+		$state = bin2hex(random_bytes(32));
+		$this->session->set(self::STATE, compact('state', 'account', 'client') + ['expires' => time() + 600]);
+		return new RedirectResponse('https://my.pcloud.com/oauth2/authorize?' . http_build_query([
+			'client_id' => $client,
+			'response_type' => 'code',
+			'redirect_uri' => $callback,
+			'state' => $state,
+		]));
+	}
 
-			$this->appConfig->setValueString($this->appName, 'access_token', (string)$token['access_token'], lazy: true, sensitive: true);
-			$this->appConfig->setValueInt($this->appName, 'locationid', (int)$token['locationid'], sensitive: false);
-			return $this->settingsMessage('success', 'pCloud account connected. You can now create a pCloud mount in External storage.');
-		} catch (PcloudException $e) {
-			$this->logger->error('pCloud OAuth token exchange failed: ' . $e->getMessage(), ['app' => $this->appName]);
-			return $this->settingsMessage('error', 'Could not exchange the pCloud authorization code. Check the application settings and try again.');
-		} catch (\Throwable $e) {
-			$this->logger->error('Unexpected error during pCloud OAuth callback: ' . $e->getMessage(), ['app' => $this->appName]);
-			return $this->settingsMessage('error', 'The pCloud connection failed. Check the Nextcloud log for details.');
+	#[UseSession]
+	#[NoCSRFRequired]
+	public function callback(string $state = '', string $code = '', string $locationid = ''): RedirectResponse {
+		/** @var DirectState|null $pending */
+		$pending = $this->session->get(self::STATE);
+		if (!is_array($pending) || !hash_equals($pending['state'], $state) || $pending['expires'] <= time()) {
+			return $this->message('The pCloud connection request expired or is invalid. Please try again.');
+		}
+		$this->session->remove(self::STATE);
+		$origin = $this->config->getValueString($this->appName, 'worker_url');
+		try {
+			if ($origin !== '' || !isset($pending['client']) || $pending['client'] !== $this->config->getValueString($this->appName, 'client_id')
+				|| $code === '' || !in_array($locationid, ['1', '2'], true)) {
+				return $this->message('Authorization cancelled or connection settings changed.');
+			}
+			$region = (int)$locationid;
+			$response = $this->api->request($region, '', 'oauth2_token', [
+				'client_id' => $pending['client'],
+				'client_secret' => $this->config->getValueString($this->appName, 'client_secret', '', true),
+				'code' => $code,
+			]);
+			$token = $response['access_token'] ?? '';
+			if (!is_string($token) || $token === '') {
+				return $this->message('No access token was returned.');
+			}
+			$info = $this->api->request($region, $token, 'userinfo');
+			$this->connections->save($token, $region, $info, $pending['account']);
+			return $this->message('Account verified. Select it in the external storage list.', true);
+		} catch (\UnexpectedValueException) {
+			return $this->message('Account mismatch. Reconnect with the same account or add another one.');
+		} catch (\Exception) {
+			return $this->message('Connection failed. Check the OAuth settings and start a new login.');
 		}
 	}
 
-	private function isAdmin(): bool {
-		$user = $this->userSession->getUser();
-		return $user !== null && $this->groupManager->isAdmin($user->getUID());
+	/** @return SessionPairing|null */
+	private function pairing(): ?array {
+		/** @var SessionPairing|null $pending */
+		$pending = $this->session->get(self::PAIRING);
+		return $pending;
 	}
 
-	private function callbackUrl(): string {
-		return $this->urlGenerator->linkToRouteAbsolute($this->appName . '.oauth.callback');
+	#[UseSession]
+	public function poll(string $flow): JSONResponse {
+		$pending = $this->pairing();
+		if (!is_array($pending) || !hash_equals($pending['flow'], $flow)) {
+			return new JSONResponse(['status' => 'stale']);
+		}
+		$origin = $this->config->getValueString($this->appName, 'worker_url');
+		if ($pending['expires'] <= time() || $pending['worker'] !== $origin) {
+			return $this->finish('Pairing expired or settings changed. Start again.');
+		}
+		try {
+			$result = $this->worker->poll($origin, $pending);
+			if ($result['status'] === 'pending') {
+				return new JSONResponse(['status' => 'pending']);
+			}
+			if ($result['status'] !== 'connected' || !isset($result['locationid'], $result['access_token'])) {
+				return $this->finish('Pairing cancelled or expired. Start again.');
+			}
+			$region = $result['locationid'];
+			$token = $result['access_token'];
+			$info = $this->api->request($region, $token, 'userinfo');
+			$this->connections->save($token, $region, $info, $pending['account']);
+			return $this->finish('Account verified. Select it in the external storage list.', true);
+		} catch (\UnexpectedValueException) {
+			return $this->finish('Account mismatch. Reconnect with the same account or add another one.');
+		} catch (\Exception) {
+			return $this->finish('Pairing failed. Check the Worker and start again.');
+		}
 	}
 
-	private function settingsMessage(string $type, string $message): RedirectResponse {
-		$url = $this->urlGenerator->linkToRoute('settings.AdminSettings.index', ['section' => 'externalstorages']);
-		return new RedirectResponse($url . '#pcloud-' . $type . '=' . rawurlencode($message));
+	private function finish(string $message, bool $success = false): JSONResponse {
+		$this->session->remove(self::PAIRING);
+		$this->session->set('pcloud_notice', compact('message', 'success'));
+		return new JSONResponse(['status' => $success ? 'connected' : 'failed']);
+	}
+
+	#[UseSession]
+	public function cancel(string $flow): RedirectResponse {
+		$pending = $this->pairing();
+		if (is_array($pending) && hash_equals($pending['flow'], $flow)) {
+			$this->session->remove(self::PAIRING);
+			try {
+				$this->worker->poll($this->config->getValueString($this->appName, 'worker_url'), $pending, true);
+			} catch (\Exception) {
+				// Local proof is gone. An unreachable Worker expires the flow independently.
+			}
+		}
+		return $this->settings();
+	}
+
+	#[UseSession]
+	public function disconnect(string $account): RedirectResponse {
+		if (($this->pairing()['account'] ?? null) === $account) {
+			$this->session->remove(self::PAIRING);
+		}
+		$this->connections->disconnect($account);
+		return $this->message('Local credentials removed. Associated mounts are unavailable until reconnection.', true);
+	}
+
+	#[UseSession]
+	public function verify(string $account): RedirectResponse {
+		try {
+			$data = $this->connections->get($account);
+			$info = $this->api->request($data['region'], $data['token'], 'userinfo');
+			$this->connections->save($data['token'], $data['region'], $info, $account);
+			return $this->message('pCloud account verified.', true);
+		} catch (\Exception) {
+			return $this->message('Account verification failed. Check connectivity or reconnect.');
+		}
+	}
+
+	#[UseSession]
+	public function migrate(): RedirectResponse {
+		$token = $this->config->getValueString($this->appName, 'access_token', '', true);
+		$region = $this->config->getValueInt($this->appName, 'locationid', 1);
+		try {
+			if ($token === '') {
+				return $this->message('No previous connection found.');
+			}
+			$info = $this->api->request($region, $token, 'userinfo');
+			$this->connections->save($token, $region, $info);
+			$this->config->deleteKey($this->appName, 'access_token');
+			$this->config->deleteKey($this->appName, 'locationid');
+			return $this->message('Previous connection imported.', true);
+		} catch (\Exception) {
+			return $this->message('Import failed. Check the previous token and region.');
+		}
+	}
+
+	private function message(string $message, bool $success = false): RedirectResponse {
+		$this->session->set('pcloud_notice', compact('message', 'success'));
+		return $this->settings();
+	}
+
+	private function settings(): RedirectResponse {
+		return new RedirectResponse($this->urls->linkToRoute('settings.AdminSettings.index', ['section' => 'externalstorages']) . '#pcloud-settings');
 	}
 }

@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../vendor/autoload.php';
-
-$nextcloudTestBootstrap = __DIR__ . '/../../../tests/bootstrap.php';
-if (is_file($nextcloudTestBootstrap)) {
-	require_once $nextcloudTestBootstrap;
-	\OC_App::loadApp(OCA\ExternalStoragePcloud\AppInfo\Application::APP_ID);
-	OC_Hook::clear();
+if (getenv('PCLOUD_DISPOSABLE_INSTANCE') !== '1') {
+	throw new RuntimeException('Run only on a disposable test instance. The tests write temporary app settings.');
+}
+$base = dirname(__DIR__, 3) . '/lib/base.php';
+if (!is_file($base)) {
+	throw new RuntimeException('Run the tests in a disposable Nextcloud 35 installation with both apps enabled.');
+}
+require_once $base;
+if (!class_exists(\OCA\ExternalStoragePcloud\AppInfo\Application::class)) {
+	throw new RuntimeException('Enable externalstoragepcloud before running PHPUnit.');
 }

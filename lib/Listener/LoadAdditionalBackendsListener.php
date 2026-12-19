@@ -4,24 +4,31 @@ declare(strict_types=1);
 
 namespace OCA\ExternalStoragePcloud\Listener;
 
-use OCA\Files_External\Service\BackendService;
 use OCA\ExternalStoragePcloud\Lib\Backend\Pcloud;
+use OCA\ExternalStoragePcloud\Service\Connections;
+use OCA\Files_External\Service\BackendService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\IL10N;
 
 /**
- * Registers pCloud when files_external asks filesystem apps for backends.
- * This is deferred until files_external has loaded, so its internal API is not
- * resolved while filesystem apps are bootstrapped.
+ * @implements IEventListener<Event>
+ * @psalm-api Registered by Application
  */
-class LoadAdditionalBackendsListener implements IEventListener {
+final class LoadAdditionalBackendsListener implements IEventListener {
 	public function __construct(
-		private BackendService $backendService,
-		private Pcloud $backend,
+		private BackendService $backends,
+		private Connections $connections,
+		private IL10N $l,
 	) {
 	}
 
+	#[\Override]
 	public function handle(Event $event): void {
-		$this->backendService->registerBackend($this->backend);
+		$this->backends->registerBackend(new Pcloud($this->l));
+		foreach ($this->connections->all() as $id => $account) {
+			$region = $account['region'] === 2 ? 'EU' : 'US';
+			$this->backends->registerBackend(new Pcloud($this->l, $id, $account['label'] . ' (' . $region . ')'));
+		}
 	}
 }

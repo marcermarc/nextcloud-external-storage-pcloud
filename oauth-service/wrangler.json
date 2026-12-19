@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pcloud-oauth",
+  "main": "src/index.js",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FLOWS",
+        "class_name": "OAuthFlow"
+      }
+    ]
+  },
+  "exports": {
+    "OAuthFlow": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+  "ratelimits": [
+    {
+      "name": "POLL_LIMITER",
+      "namespace_id": "6010",
+      "simple": { "limit": 120, "period": 60 }
+    },
+    {
+      "name": "LIMITER",
+      "namespace_id": "5010",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ]
+}

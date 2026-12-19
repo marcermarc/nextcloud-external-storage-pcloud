@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" bootstrap="bootstrap.php" timeoutForSmallTests="900" timeoutForMediumTests="900" timeoutForLargeTests="900" xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.4/phpunit.xsd" cacheDirectory=".phpunit.cache">
-	<testsuite name="External Storage Pcloud Tests">
-		<directory suffix="Test.php">.</directory>
-	</testsuite>
+<phpunit bootstrap="bootstrap.php" recordTestRunHistory="false" failOnWarning="true" failOnRisky="true">
+	<testsuites>
+		<testsuite name="External Storage pCloud">
+			<directory suffix="Test.php">unit</directory>
+		</testsuite>
+	</testsuites>
 	<source>
-		<include>
-			<directory suffix=".php">../appinfo</directory>
-			<directory suffix=".php">../lib</directory>
-		</include>
+		<include><directory suffix=".php">../lib</directory></include>
 	</source>
 </phpunit>

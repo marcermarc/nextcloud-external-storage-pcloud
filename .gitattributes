@@ -1,0 +1,4 @@
+# Keep Docker test scripts executable under Linux after a Windows checkout.
+*.sh text eol=lf
+Makefile text eol=lf
+.node-version text eol=lf

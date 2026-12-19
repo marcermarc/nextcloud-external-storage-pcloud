@@ -1,4 +1,15 @@
 .git
+.gitattributes
+.env
+.env.*
+.dev.vars*
+.wrangler
+.npmrc
+auth.json
+*.pem
+*.key
+/node_modules
+/.idea
 .github
 .gitignore
 .tx
@@ -14,6 +25,8 @@
 /CODE_OF_CONDUCT.md
 /composer.*
 /tests
+/oauth-service
 /vendor-bin
-/vendor/bin
+/vendor
+/lib/ThirdParty/pcloud-sdk
 /*.md
